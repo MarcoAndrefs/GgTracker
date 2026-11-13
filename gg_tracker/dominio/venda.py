@@ -42,8 +42,14 @@ class Venda:
 
     Encapsulamento: todos os atributos são privados. O estado só muda pelos
     métodos da classe, que validam a regra antes de alterar qualquer coisa.
-    O e-mail e o telefone do cliente nunca saem do objeto em texto puro:
-    só é possível ler a versão em hash (SHA-256).
+    O e-mail e o telefone do cliente nem chegam a ser guardados em texto
+    puro: no momento em que a venda é criada, viram hash (SHA-256), e só o
+    hash fica no objeto.
+
+    Há duas formas de obter uma Venda:
+      - Venda(...)            cria uma venda nova, a partir dos dados do cliente;
+      - Venda.restaurar(...)  recria uma venda que já existia (lida do banco
+                              de dados), a partir dos hashes guardados.
     """
 
     def __init__(self, id_venda, valor, moeda, produto, email,
@@ -57,13 +63,48 @@ class Venda:
         self.__valor = self.__validar_valor(valor)
         self.__moeda = self.__validar_moeda(moeda)
         self.__produto = produto
-        self.__email = str(email)
-        self.__telefone = str(telefone) if telefone else None
+        # O texto original é descartado aqui: só os hashes são guardados.
+        digitos = re.sub(r"\D", "", str(telefone or ""))
+        self.__email_hash = self.__gerar_hash(str(email).strip().lower())
+        self.__telefone_hash = self.__gerar_hash("+" + digitos) if digitos else None
+        self.__telefone_hash_so_digitos = self.__gerar_hash(digitos) if digitos else None
         self.__id_venda_original = id_venda_original
         self.__status = StatusVenda.PENDENTE
         self.__clique = None
         if clique is not None:
             self.associar_clique(clique)
+
+    @classmethod
+    def restaurar(cls, id_venda, valor, moeda, produto, status, email_hash,
+                  telefone_hash=None, telefone_hash_so_digitos=None,
+                  clique=None, id_venda_original=None):
+        """Recria uma venda que já existia, como ela foi guardada.
+
+        É o caminho usado ao ler do banco de dados, onde só existem os
+        hashes do cliente. O valor e a moeda são validados de novo, e a
+        situação precisa ser um StatusVenda.
+        """
+        if not id_venda:
+            raise DadoObrigatorioAusente("A venda precisa de um identificador.")
+        if not email_hash:
+            raise DadoObrigatorioAusente("A venda precisa do hash do e-mail.")
+        if not isinstance(status, StatusVenda):
+            status = StatusVenda(status)  # aceita o texto guardado, ex.: "aprovada"
+
+        venda = cls.__new__(cls)  # cria o objeto sem passar pelo __init__
+        venda.__id_venda = str(id_venda)
+        venda.__valor = cls.__validar_valor(valor)
+        venda.__moeda = cls.__validar_moeda(moeda)
+        venda.__produto = produto
+        venda.__email_hash = email_hash
+        venda.__telefone_hash = telefone_hash
+        venda.__telefone_hash_so_digitos = telefone_hash_so_digitos
+        venda.__id_venda_original = id_venda_original
+        venda.__status = status
+        venda.__clique = None
+        if clique is not None:
+            venda.associar_clique(clique)
+        return venda
 
     # ----- leitura (somente leitura: não existem setters) -----
 
@@ -103,20 +144,18 @@ class Venda:
 
     @property
     def email_hash(self):
-        """E-mail do cliente em SHA-256. O e-mail original não é exposto."""
-        return self.__gerar_hash(self.__email.strip().lower())
+        """E-mail do cliente em SHA-256. O e-mail original não é guardado."""
+        return self.__email_hash
 
     @property
     def telefone_hash(self):
         """Telefone em SHA-256 no formato internacional (+5585...), ou None."""
-        digitos = self.__digitos_do_telefone()
-        return self.__gerar_hash("+" + digitos) if digitos else None
+        return self.__telefone_hash
 
     @property
     def telefone_hash_so_digitos(self):
         """Telefone em SHA-256 só com os dígitos (5585...), como a Meta exige."""
-        digitos = self.__digitos_do_telefone()
-        return self.__gerar_hash(digitos) if digitos else None
+        return self.__telefone_hash_so_digitos
 
     # ----- mudanças de estado -----
 
@@ -138,9 +177,6 @@ class Venda:
         self.__clique = clique
 
     # ----- regras internas -----
-
-    def __digitos_do_telefone(self):
-        return re.sub(r"\D", "", self.__telefone or "")
 
     def __mudar_status(self, novo_status):
         self.__validar_transicao(novo_status)
