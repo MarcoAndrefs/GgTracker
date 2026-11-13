@@ -1,22 +1,3 @@
--- =====================================================================
--- GG Tracker - Esquema do banco de dados (PostgreSQL 14+)
--- Versão 2 - alinhada ao código do backend (gg_tracker/dominio e
--- gg_tracker/aplicacao).
---
--- O que o banco guarda:
---   vendas, eventos, entregas e o controle que o ProcessadorWebhook
---   hoje mantém só em memória (notificações já tratadas e upsells que
---   chegaram antes da compra).
---
--- O que NÃO guarda, de propósito:
---   * destinos e regras de roteamento: são montados em configuracao.py
---   * tokens de acesso: vêm das variáveis de ambiente GG_TOKEN_*
---   * e-mail e telefone em texto puro: só hash SHA-256
---
--- Para substituir uma venda RECUSADA que foi tentada de novo (como o
--- processador faz), use DELETE + INSERT na mesma transação. Não use
--- INSERT ... ON CONFLICT DO UPDATE: os dados da venda são imutáveis.
--- =====================================================================
 
 BEGIN;
 
