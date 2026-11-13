@@ -22,6 +22,8 @@ class Notificacao:
         if not isinstance(dados, dict):
             raise NotificacaoInvalida("A notificação precisa ser um objeto JSON.")
 
+        self.dados = dados  # o dicionário original, guardado como veio
+
         self.id_transacao = str(self._obrigatorio(dados, "id_transacao"))
         self.tipo = self._ler_tipo(dados)
         self.aprovado = self._ler_aprovacao(dados)

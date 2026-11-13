@@ -5,6 +5,7 @@ import hmac
 import json
 from enum import Enum
 
+from gg_tracker.aplicacao.armazenamento import Armazenamento, ArmazenamentoEmMemoria
 from gg_tracker.aplicacao.notificacao import Notificacao, NotificacaoInvalida
 from gg_tracker.dominio.entrega_evento import EntregaEvento
 from gg_tracker.dominio.erros import ErroDeDominio
@@ -60,23 +61,26 @@ class ProcessadorWebhook:
     precisa conhecer as etapas internas (autenticar, evitar duplicidade,
     classificar, rotear e enviar).
 
-    Encapsulamento: as vendas registradas, as notificações já processadas e
-    o histórico de entregas são privados. Só o próprio processador os
-    altera, e é isso que garante que uma venda não seja enviada duas vezes.
+    Encapsulamento: o armazenamento é privado. Só o próprio processador
+    grava nele, e é isso que garante que uma venda não seja enviada duas
+    vezes.
 
-    Os dados ficam em memória: ao reiniciar o programa, o histórico é perdido.
+    Onde os dados ficam é decidido por quem cria o processador, ao entregar
+    um Armazenamento. Sem nenhum, os dados ficam em memória.
     """
 
-    def __init__(self, regras, integracoes, segredo=None):
+    def __init__(self, regras, integracoes, segredo=None, armazenamento=None):
+        if armazenamento is None:
+            armazenamento = ArmazenamentoEmMemoria()
+        if not isinstance(armazenamento, Armazenamento):
+            raise TypeError("O armazenamento precisa herdar de Armazenamento.")
+
         self.__regras = list(regras)
         self.__integracoes = {
             integracao.plataforma: integracao for integracao in integracoes
         }
         self.__segredo = segredo
-        self.__vendas = {}                       # id da venda -> Venda
-        self.__chaves_processadas = set()        # notificações já tratadas
-        self.__complementares_em_espera = {}     # id da compra -> upsells esperando
-        self.__entregas = []                     # histórico de envios
+        self.__armazenamento = armazenamento
 
         for regra in self.__regras:
             for destino in regra.destinos:
@@ -92,14 +96,14 @@ class ProcessadorWebhook:
     @property
     def entregas(self):
         """Histórico de entregas (cópia: a lista interna não é exposta)."""
-        return tuple(self.__entregas)
+        return tuple(self.__armazenamento.listar_entregas())
 
     @property
     def total_de_vendas(self):
-        return len(self.__vendas)
+        return self.__armazenamento.total_de_vendas()
 
     def buscar_venda(self, id_venda):
-        return self.__vendas.get(str(id_venda))
+        return self.__armazenamento.buscar_venda(str(id_venda))
 
     # ----- entrada -----
 
@@ -116,7 +120,7 @@ class ProcessadorWebhook:
         """Trata uma notificação já convertida em dicionário."""
         notificacao = Notificacao(dados)
 
-        if notificacao.chave in self.__chaves_processadas:
+        if self.__armazenamento.notificacao_ja_processada(notificacao.chave):
             return ResultadoProcessamento(
                 Situacao.DUPLICADA, notificacao.chave, "Esta notificação já foi processada."
             )
@@ -127,9 +131,10 @@ class ProcessadorWebhook:
     def reenviar_falhas(self):
         """Tenta de novo as entregas que falharam e ainda podem ser reenviadas."""
         reenviadas = []
-        for entrega in self.__entregas:
+        for entrega in self.__armazenamento.listar_entregas():
             if entrega.pode_reenviar:
                 entrega.executar(self.__integracoes[entrega.destino.plataforma])
+                self.__armazenamento.salvar_entrega(entrega)
                 reenviadas.append(entrega)
         return reenviadas
 
@@ -146,26 +151,27 @@ class ProcessadorWebhook:
     def __registrar_venda(self, notificacao):
         """Compra, venda complementar (upsell) ou renovação."""
         chave = notificacao.chave
+        armazenamento = self.__armazenamento
         venda_original = None
 
         if notificacao.tipo is TipoEvento.UPSELL:
-            venda_original = self.__vendas.get(notificacao.id_transacao_original)
+            venda_original = armazenamento.buscar_venda(notificacao.id_transacao_original)
             if venda_original is None:
                 # O upsell chegou antes da compra: fica guardado esperando.
-                self.__complementares_em_espera.setdefault(
-                    notificacao.id_transacao_original, []
-                ).append(notificacao)
-                self.__chaves_processadas.add(chave)
+                armazenamento.guardar_upsell_em_espera(
+                    notificacao.id_transacao_original, notificacao.dados
+                )
+                armazenamento.marcar_notificacao_processada(chave)
                 return ResultadoProcessamento(
                     Situacao.AGUARDANDO_COMPRA_ORIGINAL, chave,
                     "A compra original ainda não chegou.",
                 )
 
-        existente = self.__vendas.get(notificacao.id_transacao)
+        existente = armazenamento.buscar_venda(notificacao.id_transacao)
         if existente is not None and existente.status is not StatusVenda.RECUSADA:
             # Já existe uma venda com este identificador: não é sobrescrita.
             # (Uma venda recusada pode ser tentada de novo e aprovada.)
-            self.__chaves_processadas.add(chave)
+            armazenamento.marcar_notificacao_processada(chave)
             return ResultadoProcessamento(
                 Situacao.IGNORADA, chave, "Já existe uma venda com este identificador."
             )
@@ -173,17 +179,19 @@ class ProcessadorWebhook:
         # Se o valor ou a moeda forem inválidos, a Venda recusa aqui e
         # nada é registrado.
         venda = self.__criar_venda(notificacao, venda_original)
-        self.__vendas[venda.id_venda] = venda
-        self.__chaves_processadas.add(chave)
 
         if not notificacao.aprovado:
             venda.recusar_pagamento()
+            armazenamento.salvar_venda(venda)
+            armazenamento.marcar_notificacao_processada(chave)
             return ResultadoProcessamento(
                 Situacao.PAGAMENTO_RECUSADO, chave,
                 "Pagamento recusado não é contabilizado como venda.",
             )
 
         venda.confirmar_pagamento()
+        armazenamento.salvar_venda(venda)
+        armazenamento.marcar_notificacao_processada(chave)
         evento = EventoRastreamento(chave, notificacao.tipo, venda, notificacao.ocorrido_em)
 
         if not evento.conta_como_nova_venda:
@@ -204,7 +212,7 @@ class ProcessadorWebhook:
 
     def __registrar_perda(self, notificacao):
         """Reembolso ou chargeback: muda a venda, mas não envia nada."""
-        venda = self.__vendas.get(notificacao.id_transacao_original)
+        venda = self.__armazenamento.buscar_venda(notificacao.id_transacao_original)
         if venda is None:
             return ResultadoProcessamento(
                 Situacao.IGNORADA, notificacao.chave, "A venda original não foi encontrada."
@@ -214,7 +222,8 @@ class ProcessadorWebhook:
             venda.reembolsar()
         else:
             venda.registrar_chargeback()
-        self.__chaves_processadas.add(notificacao.chave)
+        self.__armazenamento.salvar_venda(venda)  # grava a nova situação
+        self.__armazenamento.marcar_notificacao_processada(notificacao.chave)
         return ResultadoProcessamento(
             Situacao.REGISTRADA_SEM_ENVIO, notificacao.chave,
             "A venda foi marcada como {}.".format(venda.status.value),
@@ -223,7 +232,8 @@ class ProcessadorWebhook:
     def __liberar_complementares(self, id_da_compra):
         """A compra chegou: processa os upsells que estavam esperando por ela."""
         liberados = []
-        for notificacao in self.__complementares_em_espera.pop(id_da_compra, []):
+        for dados in self.__armazenamento.retirar_upsells_em_espera(id_da_compra):
+            notificacao = Notificacao(dados)
             try:
                 liberados.append(self.__registrar_venda(notificacao))
             except ErroDeDominio as erro:
@@ -239,7 +249,7 @@ class ProcessadorWebhook:
             entrega = EntregaEvento(evento, destino)
             # Polimorfismo: a mesma chamada serve para qualquer plataforma.
             entrega.executar(self.__integracoes[destino.plataforma])
-            self.__entregas.append(entrega)
+            self.__armazenamento.salvar_entrega(entrega)
             entregas.append(entrega)
         return entregas
 

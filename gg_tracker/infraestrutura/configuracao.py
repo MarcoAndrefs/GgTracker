@@ -18,10 +18,13 @@ from gg_tracker.infraestrutura.transporte_simulado import TransporteSimulado
 TOKEN_DE_DEMONSTRACAO = "token-de-demonstracao"
 
 
-def montar_processador(transporte=None, segredo=None):
+def montar_processador(transporte=None, segredo=None, armazenamento=None):
     """Cria um ProcessadorWebhook pronto para uso.
 
     Cada venda segue para o pixel da plataforma de onde veio o clique.
+
+    O armazenamento é opcional: sem ele, os dados ficam em memória. Para
+    usar um banco de dados, passe aqui um objeto que herde de Armazenamento.
     """
     transporte = transporte or TransporteSimulado()
     if segredo is None:
@@ -54,4 +57,6 @@ def montar_processador(transporte=None, segredo=None):
         IntegracaoMeta(transporte),
         IntegracaoGoogle(transporte),
     ]
-    return ProcessadorWebhook(regras, integracoes, segredo=segredo)
+    return ProcessadorWebhook(
+        regras, integracoes, segredo=segredo, armazenamento=armazenamento
+    )

@@ -15,7 +15,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 python demonstracao.py     # mostra o fluxo completo no terminal
-python -m pytest           # roda os 99 testes
+python -m pytest           # roda os 109 testes
 python -m gg_tracker       # sobe o servidor em http://127.0.0.1:5050
 ```
 
@@ -51,7 +51,7 @@ As classes seguem a modelagem da apresentação de arquitetura do grupo.
 | Camada | Pasta | Classes |
 | --- | --- | --- |
 | Domínio | `gg_tracker/dominio/` | `Venda`, `CliqueRastreado`, `EventoRastreamento`, `DestinoConversao`, `RegraRoteamento`, `EntregaEvento` |
-| Aplicação | `gg_tracker/aplicacao/` | `ProcessadorWebhook`, `Notificacao`, `IntegracaoAnuncios` (abstrata) |
+| Aplicação | `gg_tracker/aplicacao/` | `ProcessadorWebhook`, `Notificacao`, `IntegracaoAnuncios` (abstrata), `Armazenamento` (abstrata) |
 | Infraestrutura | `gg_tracker/infraestrutura/` | `IntegracaoMeta`, `IntegracaoTikTok`, `IntegracaoGoogle`, `TransporteSimulado`, servidor Flask |
 
 O domínio não importa nada das outras camadas. A aplicação conhece só o contrato
@@ -98,6 +98,59 @@ TikTok e Google.
 Os formatos seguem a documentação pública de cada plataforma de forma simplificada e não
 foram validados contra as APIs reais.
 
+## Como ligar o banco de dados
+
+O `ProcessadorWebhook` não sabe onde os dados ficam. Ele só usa os métodos da classe abstrata
+`Armazenamento` (`gg_tracker/aplicacao/armazenamento.py`). Para usar um banco, crie uma classe
+que herde dela e entregue ao processador:
+
+```python
+from gg_tracker.aplicacao.armazenamento import Armazenamento
+from gg_tracker.infraestrutura.configuracao import montar_processador
+
+class ArmazenamentoPostgres(Armazenamento):
+    ...  # implementa os 9 métodos abaixo
+
+processador = montar_processador(armazenamento=ArmazenamentoPostgres(conexao))
+```
+
+| Método | O que faz |
+| --- | --- |
+| `salvar_venda(venda)` | Insere ou atualiza a venda. É chamado de novo quando a situação muda. |
+| `buscar_venda(id_venda)` | Devolve a `Venda` ou `None`. |
+| `total_de_vendas()` | Quantidade de vendas guardadas. |
+| `notificacao_ja_processada(chave)` | `True` se a chave já foi tratada. É o controle de duplicidade. |
+| `marcar_notificacao_processada(chave)` | Registra a chave. |
+| `guardar_upsell_em_espera(id_da_compra, dados)` | Guarda o dicionário (JSON) de um upsell que chegou antes da compra. |
+| `retirar_upsells_em_espera(id_da_compra)` | Devolve e remove os dicionários que esperavam por essa compra. |
+| `salvar_entrega(entrega)` | Insere ou atualiza a entrega. É chamado depois de cada tentativa. |
+| `listar_entregas()` | Todas as entregas, na ordem de criação. |
+
+**Campos de uma venda.** A `Venda` não guarda e-mail nem telefone em texto: só os hashes. Os
+campos a salvar são `id_venda`, `valor`, `moeda`, `produto`, `status.value`, `email_hash`,
+`telefone_hash`, `telefone_hash_so_digitos`, `id_venda_original` e, se houver, o clique
+(`plataforma.value`, `id_clique`, `campanha`, `anuncio`).
+
+**Recriar a venda ao ler do banco.** Use `Venda.restaurar(...)`, que recebe esses mesmos campos
+e aceita a situação como texto (`"aprovada"`):
+
+```python
+venda = Venda.restaurar(
+    id_venda="T-1", valor="97.00", moeda="USD", produto="Curso", status="aprovada",
+    email_hash="...", telefone_hash="...", telefone_hash_so_digitos="...",
+    clique=CliqueRastreado(Plataforma("tiktok"), "ttclid-abc123"),
+)
+```
+
+**A chave da notificação** tem o formato `<id_transacao>:<tipo>`, por exemplo `T-1:compra` ou
+`R-9:reembolso`. Pagamento recusado usa `<id_transacao>:recusado`.
+
+**Destinos e regras** não precisam de tabela: são montados por código em
+`gg_tracker/infraestrutura/configuracao.py`.
+
+O arquivo `tests/test_armazenamento.py` tem um exemplo completo (`ArmazenamentoQueRestaura`)
+que guarda só os campos e recria a venda a cada busca.
+
 ## Commit por commit
 
 | # | Commit | O que entrou |
@@ -112,9 +165,11 @@ foram validados contra as APIs reais.
 | 8 | `EntregaEvento` | O controle de cada envio: tentativas, sucesso, falha e reenvio |
 | 9 | `ProcessadorWebhook` e `Notificacao` | A leitura da notificação e a coordenação: autenticar, evitar duplicidade, classificar, rotear e enviar |
 | 10 | Servidor Flask | As rotas `/webhook`, `/entregas` e `/saude`, a configuração e o script de demonstração |
-| 11 | Testes | 99 testes com pytest, com as integrações mockadas |
+| 11 | Testes | 109 testes com pytest, com as integrações mockadas |
 | 12 | Docker | `Dockerfile`, `docker-compose.yml` e `.dockerignore` |
 | 13 | Documentação | Este arquivo e a seção de execução no README |
+| 14 | `Venda.restaurar` | A venda passa a guardar só os hashes e pode ser recriada a partir dos dados salvos |
+| 15 | `Armazenamento` | O contrato de armazenamento, a versão em memória e o processador usando o contrato |
 
 ## O que os testes cobrem
 
@@ -130,8 +185,12 @@ Os testes verificam os comportamentos da seção "Validação" do README:
 
 ## O que ficou de fora
 
-- **Banco de dados.** As vendas e o histórico ficam em memória e se perdem quando o programa
-  é reiniciado. O README já lista o PostgreSQL como evolução prevista.
+- **Banco de dados.** O encaixe está pronto (veja "Como ligar o banco de dados"), mas a
+  implementação com PostgreSQL não faz parte do backend. Sem ela, os dados ficam em memória e
+  se perdem quando o programa é reiniciado.
+- **Recriar entregas a partir do banco.** A `Venda` tem `restaurar()`, mas `EntregaEvento` e
+  `EventoRastreamento` ainda não. O reenvio de falhas só funciona para entregas criadas desde
+  que o programa subiu.
 - **Vários gateways.** O processador aceita um único formato de notificação. Não há uma classe
   por meio de pagamento.
 - **Conversão de moeda.** O valor é enviado na moeda em que a venda foi feita.
