@@ -1,15 +1,3 @@
--- =====================================================================
--- Teste do banco do GG Tracker
--- Rode DEPOIS de criar o banco com schema.sql.
---
--- Tudo roda dentro de uma transacao que termina em ROLLBACK:
--- o teste nao deixa nenhum dado no banco.
---
--- Como ler o resultado:
---   "OK: ..."    a regra funcionou (a operacao invalida foi recusada)
---   "FALHA: ..." a regra NAO funcionou
--- Esperado: 10 linhas "OK" e nenhuma "FALHA" ou "ERROR".
--- =====================================================================
 
 BEGIN;
 
