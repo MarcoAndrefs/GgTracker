@@ -214,3 +214,28 @@ Os testes do projeto concentram-se nos comportamentos que sustentam a confiabili
 | **hashlib** | Criptografia dos dados pessoais |
 | **PostgreSQL** | Armazenamento das vendas e do histórico de envios |
 | **pytest** | Testes automatizados |
+
+---
+
+## Como executar o backend
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+python demonstracao.py     # mostra o fluxo completo no terminal
+python -m pytest           # roda os testes
+python -m gg_tracker       # sobe o servidor em http://127.0.0.1:5050
+```
+
+Ou com Docker, sem instalar nada além dele:
+
+```bash
+docker compose up --build
+```
+
+O código está em `gg_tracker/`, dividido nas camadas de domínio, aplicação e infraestrutura.
+As integrações com Meta, TikTok e Google são simuladas: nenhuma chamada sai para a internet.
+
+A explicação completa do backend está em [docs/BACKEND.md](docs/BACKEND.md).
