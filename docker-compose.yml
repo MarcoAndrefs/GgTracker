@@ -1,0 +1,9 @@
+# Sobe o backend com um único comando:  docker compose up --build
+services:
+  backend:
+    build: .
+    ports:
+      - "5050:5050"
+    environment:
+      # Segredo combinado com o gateway. Vazio = não confere a assinatura.
+      GG_SEGREDO_WEBHOOK: ""
