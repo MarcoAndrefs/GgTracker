@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GG Tracker · Demonstração do backend</title>
+<style>
+  :root {
+    --accent: #07856e; --accent-dark: #066b59; --accent-soft: #e2f4ee;
+    --ink: #203b3c; --muted: #627572; --border: #e3eaea; --bg: #f5f7f9; --card: #ffffff;
+    --dark: #14292a;
+    --ok: #0b7a5c; --ok-bg: #e2f4ee;
+    --warn: #8a5a00; --warn-bg: #fdf1d6;
+    --bad: #a3271f; --bad-bg: #fbe4e1;
+    --info: #1f5f99; --info-bg: #e3eef9;
+    --neutral: #55666a; --neutral-bg: #eceff1;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.45;
+    font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+    outline: 3px solid #2aa98b; outline-offset: 2px;
+  }
+  h1, h2, h3, p { margin: 0; }
+  code, pre, .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+
+  header {
+    background: var(--dark); color: #edf5f3; padding: 14px 24px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+  }
+  .marca { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+  .marca-logo {
+    width: 30px; height: 30px; border-radius: 8px; background: var(--accent);
+    display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff;
+  }
+  .marca h1 { font-size: 16px; font-weight: 700; }
+  .marca p { font-size: 12px; color: #a9c2be; }
+  .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .estado-servidor { font-size: 12px; color: #a9c2be; display: flex; align-items: center; gap: 6px; }
+  .ponto { width: 8px; height: 8px; border-radius: 50%; background: #6b7f7c; }
+  .ponto.ok { background: #3ddc97; }
+  .ponto.erro { background: #ff6b5e; }
+
+  .btn {
+    border: 1px solid var(--border); background: var(--card); border-radius: 8px;
+    padding: 8px 12px; font-weight: 600; font-size: 13px; text-align: left;
+  }
+  .btn:hover { border-color: #b9cccb; background: #fafcfc; }
+  .btn.primario { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primario:hover { background: var(--accent-dark); }
+  .btn.escuro { background: transparent; border-color: #3a5557; color: #edf5f3; }
+  .btn.escuro:hover { background: #1d3a3b; }
+  .btn.perigo-ativo { background: #7a231d; border-color: #a3372f; color: #fff; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  main { max-width: 1320px; margin: 0 auto; padding: 20px 24px 48px; display: grid; gap: 18px; }
+
+  .aviso {
+    background: var(--warn-bg); color: var(--warn); border: 1px solid #f1dca6;
+    border-radius: 10px; padding: 10px 14px; font-weight: 600; display: none;
+  }
+  .aviso.visivel { display: block; }
+
+  .indicadores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .indicador { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .indicador .rotulo { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .indicador .valor { font-size: 24px; font-weight: 750; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .indicador .detalhe { font-size: 12px; color: var(--muted); margin-top: 2px; min-height: 17px; }
+
+  .colunas { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 18px; align-items: start; }
+  .coluna { display: grid; gap: 18px; min-width: 0; }
+  .cartao { background: var(--card); border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
+  .cartao > .topo { padding: 14px 16px 0; }
+  .cartao > .corpo { padding: 12px 16px 16px; }
+  .cartao h2 { font-size: 15px; font-weight: 700; }
+  .cartao .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+  .roteiro { display: grid; gap: 6px; counter-reset: passo; }
+  .passo {
+    display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; width: 100%;
+    border: 1px solid var(--border); background: var(--card); border-radius: 10px; padding: 9px 10px;
+    text-align: left;
+  }
+  .passo:hover:not(:disabled) { border-color: var(--accent); background: #f7fcfa; }
+  .passo:disabled { opacity: .45; cursor: not-allowed; }
+  .passo::before {
+    counter-increment: passo; content: counter(passo);
+    width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-dark);
+    display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  }
+  .passo strong { display: block; font-size: 13.5px; }
+  .passo span { display: block; font-size: 12px; color: var(--muted); }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+  .trio .btn { text-align: center; }
+  .grupo-titulo { font-size: 12px; font-weight: 700; color: var(--muted); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+  .grupo-titulo:first-child { margin-top: 0; }
+
+  details.formulario { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 12px; }
+  details.formulario summary { font-weight: 700; cursor: pointer; font-size: 13.5px; }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin-top: 12px; }
+  form label { display: grid; gap: 3px; font-size: 12px; font-weight: 600; color: var(--muted); min-width: 0; }
+  form label.largo { grid-column: 1 / -1; }
+  form input, form select {
+    border: 1px solid #cfdada; border-radius: 7px; padding: 7px 9px; background: #fff; color: var(--ink);
+    font-weight: 400; font-size: 13.5px; width: 100%; min-width: 0;
+  }
+  form .btn { grid-column: 1 / -1; text-align: center; }
+
+  .etiqueta {
+    display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 700;
+    white-space: nowrap; background: var(--neutral-bg); color: var(--neutral);
+  }
+  .etiqueta.ok { background: var(--ok-bg); color: var(--ok); }
+  .etiqueta.alerta { background: var(--warn-bg); color: var(--warn); }
+  .etiqueta.erro { background: var(--bad-bg); color: var(--bad); }
+  .etiqueta.info { background: var(--info-bg); color: var(--info); }
+
+  .resposta-vazia { color: var(--muted); font-size: 13px; }
+  .resposta-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .resposta-titulo strong { font-size: 13.5px; }
+  .resposta-detalhe { font-size: 13px; margin-bottom: 8px; }
+  pre {
+    margin: 0; background: #0f2223; color: #d7ebe6; border-radius: 8px; padding: 10px 12px;
+    font-size: 12px; line-height: 1.5; overflow: auto; max-height: 260px; white-space: pre-wrap; word-break: break-word;
+  }
+  .legenda-pre { font-size: 11.5px; font-weight: 700; color: var(--muted); margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .04em; }
+
+  .rolagem { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+    padding: 8px 16px; border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  td { padding: 9px 16px; border-bottom: 1px solid #eef2f2; vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  th.num { text-align: right; }
+  .fraco { color: var(--muted); font-size: 12px; }
+  .vazio { padding: 22px 16px; color: var(--muted); text-align: center; font-size: 13px; }
+
+  .requisicao { border-top: 1px solid #eef2f2; padding: 10px 16px; }
+  .requisicao:first-child { border-top: 0; }
+  .requisicao summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; list-style: none; }
+  .requisicao summary::-webkit-details-marker { display: none; }
+  .requisicao summary::before { content: "▸"; color: var(--muted); font-size: 12px; }
+  .requisicao[open] summary::before { content: "▾"; }
+  .requisicao .url { font-size: 12px; color: var(--muted); word-break: break-all; }
+  .requisicao pre { margin-top: 8px; }
+
+  @media (max-width: 980px) {
+    .colunas { grid-template-columns: minmax(0, 1fr); }
+    .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    main { padding: 16px 16px 40px; }
+    header { padding: 12px 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="marca">
+    <div class="marca-logo">GG</div>
+    <div>
+      <h1>GG Tracker</h1>
+      <p>Demonstração do backend</p>
+    </div>
+  </div>
+  <div class="estado-servidor"><span class="ponto" id="ponto-servidor"></span><span id="texto-servidor">Conectando…</span></div>
+  <div class="acoes">
+    <button class="btn escuro" id="btn-plataformas" title="Faz as plataformas simuladas responderem erro 500">Plataformas: no ar</button>
+    <button class="btn escuro" id="btn-reenviar">Reenviar falhas</button>
+    <button class="btn escuro" id="btn-limpar">Limpar dados</button>
+  </div>
+</header>
+
+<main>
+  <div class="aviso" id="aviso-fora-do-ar">
+    As plataformas simuladas estão fora do ar: as próximas entregas vão falhar. Volte para "no ar" e clique em "Reenviar falhas".
+  </div>
+
+  <section class="indicadores" aria-label="Resumo">
+    <div class="indicador"><div class="rotulo">Vendas aprovadas</div><div class="valor" id="ind-aprovadas">0</div><div class="detalhe" id="ind-aprovadas-detalhe"></div></div>
+    <div class="indicador"><div class="rotulo">Receita aprovada</div><div class="valor" id="ind-receita">—</div><div class="detalhe" id="ind-receita-detalhe"></div></div>
+    <div class="indicador"><div class="rotulo">Entregas enviadas</div><div class="valor" id="ind-enviadas">0</div><div class="detalhe" id="ind-enviadas-detalhe"></div></div>
+    <div class="indicador"><div class="rotulo">Entregas com falha</div><div class="valor" id="ind-falhas">0</div><div class="detalhe" id="ind-falhas-detalhe"></div></div>
+  </section>
+
+  <div class="colunas">
+    <div class="coluna">
+      <section class="cartao">
+        <div class="topo">
+          <h2>Simular o gateway de pagamento</h2>
+          <p class="sub">Cada botão envia uma notificação real para <code>POST /webhook</code>.</p>
+        </div>
+        <div class="corpo">
+          <div class="grupo-titulo">Nova compra aprovada, vinda de</div>
+          <div class="trio">
+            <button class="btn primario" data-compra="tiktok">TikTok</button>
+            <button class="btn primario" data-compra="meta">Meta</button>
+            <button class="btn primario" data-compra="google">Google</button>
+          </div>
+
+          <div class="grupo-titulo">Sobre a última compra</div>
+          <div class="roteiro">
+            <button class="passo" id="btn-repetir" disabled><div><strong>Enviar a mesma notificação de novo</strong><span>O backend reconhece a repetida e não envia duas vezes.</span></div></button>
+            <button class="passo" id="btn-upsell" disabled><div><strong>Venda complementar (upsell)</strong><span>Herda o clique da compra original.</span></div></button>
+            <button class="passo" id="btn-reembolso" disabled><div><strong>Reembolso</strong><span>Muda a situação da venda e não é enviado como venda nova.</span></div></button>
+            <button class="passo" id="btn-chargeback" disabled><div><strong>Chargeback</strong><span>Só vale para venda aprovada; depois de reembolsada, é recusado.</span></div></button>
+          </div>
+
+          <div class="grupo-titulo">Casos especiais</div>
+          <div class="roteiro">
+            <button class="passo" id="btn-recusado"><div><strong>Pagamento recusado</strong><span>Fica registrado, mas não vira venda nem é enviado.</span></div></button>
+            <button class="passo" id="btn-invalido"><div><strong>Compra com valor negativo</strong><span>A classe Venda recusa e nada é registrado.</span></div></button>
+            <button class="passo" id="btn-upsell-antes"><div><strong>Upsell que chega antes da compra</strong><span>Fica em espera até a compra original chegar.</span></div></button>
+            <button class="passo" id="btn-compra-depois" disabled><div><strong>…e a compra original chega depois</strong><span>O upsell em espera é liberado e enviado junto.</span></div></button>
+          </div>
+
+          <details class="formulario">
+            <summary>Notificação personalizada</summary>
+            <form id="formulario">
+              <label>Tipo
+                <select name="tipo">
+                  <option value="compra">Compra</option><option value="upsell">Upsell</option>
+                  <option value="renovacao">Renovação</option><option value="reembolso">Reembolso</option>
+                  <option value="chargeback">Chargeback</option>
+                </select>
+              </label>
+              <label>Pagamento
+                <select name="status"><option value="aprovado">Aprovado</option><option value="recusado">Recusado</option></select>
+              </label>
+              <label>Id da transação<input name="id_transacao" placeholder="gerado se vazio"></label>
+              <label>Id da venda original<input name="id_transacao_original" placeholder="upsell, reembolso…"></label>
+              <label>Valor<input name="valor" value="97.00" inputmode="decimal"></label>
+              <label>Moeda
+                <select name="moeda"><option>USD</option><option>BRL</option><option>EUR</option><option>GBP</option><option>MXN</option><option value="XYZ">XYZ (inválida)</option></select>
+              </label>
+              <label class="largo">Produto<input name="produto" value="Curso de Inglês"></label>
+              <label class="largo">E-mail do cliente<input name="email" value="maria@exemplo.com"></label>
+              <label class="largo">Telefone do cliente<input name="telefone" value="+55 (85) 99999-0000"></label>
+              <label>Origem do clique
+                <select name="plataforma"><option value="tiktok">TikTok</option><option value="meta">Meta</option><option value="google">Google</option><option value="">Sem clique</option></select>
+              </label>
+              <label>Campanha<input name="campanha" value="CAT-US-01"></label>
+              <button class="btn primario" type="submit">Enviar notificação</button>
+            </form>
+          </details>
+        </div>
+      </section>
+
+      <section class="cartao">
+        <div class="topo"><h2>Resposta do backend</h2><p class="sub">O que o servidor respondeu à última notificação.</p></div>
+        <div class="corpo" id="resposta"><p class="resposta-vazia">Envie uma notificação para ver a resposta aqui.</p></div>
+      </section>
+    </div>
+
+    <div class="coluna">
+      <section class="cartao">
+        <div class="topo"><h2>Vendas registradas</h2><p class="sub">Vêm de <code>GET /vendas</code>. O cliente só aparece em hash.</p></div>
+        <div class="rolagem" id="tabela-vendas"></div>
+      </section>
+
+      <section class="cartao">
+        <div class="topo"><h2>Entregas às plataformas</h2><p class="sub">Vêm de <code>GET /entregas</code>. Cada venda nova gera uma entrega por destino.</p></div>
+        <div class="rolagem" id="tabela-entregas"></div>
+      </section>
+
+      <section class="cartao">
+        <div class="topo"><h2>O que foi enviado a cada plataforma</h2><p class="sub">As requisições que sairiam para Meta, TikTok e Google. O envio é simulado e os tokens aparecem mascarados.</p></div>
+        <div id="lista-requisicoes"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var ultimaCompra = null;        // a última compra aprovada enviada por este painel
+  var compraEmEspera = null;      // a compra cujo upsell foi enviado antes dela
+  var foraDoAr = false;
+
+  // ----- utilidades -----
+
+  function escapar(texto) {
+    return String(texto == null ? "" : texto).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function novoId(prefixo) {
+    var aleatorio = Math.floor(Math.random() * 1679616).toString(36).toUpperCase();
+    return prefixo + "-" + Date.now().toString(36).slice(-4).toUpperCase() + ("0000" + aleatorio).slice(-4);
+  }
+
+  function hashCurto(hash) {
+    if (!hash) return '<span class="fraco">—</span>';
+    return '<span class="mono" title="' + escapar(hash) + '">' + escapar(hash.slice(0, 12)) + "…</span>";
+  }
+
+  function dinheiro(valor, moeda) {
+    var numero = Number(valor);
+    try {
+      return new Intl.NumberFormat("pt-BR", { style: "currency", currency: moeda }).format(numero);
+    } catch (erro) {
+      return valor + " " + moeda;
+    }
+  }
+
+  var NOMES = { tiktok: "TikTok", meta: "Meta", google: "Google" };
+
+  var SITUACOES = {
+    processada: ["ok", "Processada"],
+    duplicada: ["alerta", "Duplicada"],
+    pagamento_recusado: ["erro", "Pagamento recusado"],
+    registrada_sem_envio: ["info", "Registrada, sem envio"],
+    aguardando_compra_original: ["alerta", "Aguardando a compra original"],
+    ignorada: ["", "Ignorada"]
+  };
+  var STATUS_VENDA = {
+    aprovada: ["ok", "Aprovada"], pendente: ["", "Pendente"], recusada: ["erro", "Recusada"],
+    reembolsada: ["info", "Reembolsada"], chargeback: ["erro", "Chargeback"]
+  };
+  var STATUS_ENTREGA = { enviada: ["ok", "Enviada"], falhou: ["erro", "Falhou"], pendente: ["", "Pendente"] };
+
+  function etiqueta(mapa, chave) {
+    var item = mapa[chave] || ["", chave];
+    return '<span class="etiqueta ' + item[0] + '">' + escapar(item[1]) + "</span>";
+  }
+
+  // ----- conversa com o backend -----
+
+  function chamar(metodo, caminho, corpo) {
+    var opcoes = { method: metodo, headers: {} };
+    if (corpo !== undefined) {
+      opcoes.headers["Content-Type"] = "application/json";
+      opcoes.body = JSON.stringify(corpo);
+    }
+    return fetch(caminho, opcoes).then(function (resposta) {
+      return resposta.json().catch(function () { return {}; }).then(function (dados) {
+        return { codigo: resposta.status, ok: resposta.ok, dados: dados };
+      });
+    });
+  }
+
+  function enviarNotificacao(titulo, notificacao) {
+    return chamar("POST", "/webhook", notificacao).then(function (resposta) {
+      mostrarResposta(titulo, notificacao, resposta);
+      return atualizar().then(function () { return resposta; });
+    }).catch(function () {
+      mostrarResposta(titulo, notificacao, { codigo: 0, ok: false, dados: { erro: "Não foi possível falar com o servidor." } });
+    });
+  }
+
+  // ----- notificações prontas -----
+
+  function compra(plataforma, id) {
+    var cliques = { tiktok: "ttclid-", meta: "fbclid-", google: "gclid-" };
+    return {
+      id_transacao: id || novoId("T"),
+      tipo: "compra",
+      status: "aprovado",
+      valor: "97.00",
+      moeda: "USD",
+      produto: "Curso de Inglês",
+      cliente: { email: "maria@exemplo.com", telefone: "+55 (85) 99999-0000" },
+      clique: { plataforma: plataforma, id_clique: cliques[plataforma] + novoId("C").toLowerCase(), campanha: "CAT-US-01" }
+    };
+  }
+
+  function upsellDe(idOriginal) {
+    return {
+      id_transacao: novoId("U"),
+      tipo: "upsell",
+      status: "aprovado",
+      id_transacao_original: idOriginal,
+      valor: "47.00",
+      moeda: "USD",
+      produto: "Aulas ao vivo",
+      cliente: { email: "maria@exemplo.com" }
+    };
+  }
+
+  function definirUltimaCompra(notificacao) {
+    ultimaCompra = notificacao;
+    ["btn-repetir", "btn-upsell", "btn-reembolso", "btn-chargeback"].forEach(function (id) {
+      $(id).disabled = !ultimaCompra;
+    });
+  }
+
+  // ----- telas -----
+
+  function mostrarResposta(titulo, notificacao, resposta) {
+    var dados = resposta.dados || {};
+    var selo, detalhe = "";
+    if (resposta.ok) {
+      selo = etiqueta(SITUACOES, dados.situacao);
+      detalhe = dados.detalhe || "";
+      var entregas = dados.entregas || [];
+      if (entregas.length) {
+        detalhe += (detalhe ? " " : "") + "Entregas: " + entregas.map(function (e) {
+          return e.destino + " (" + e.status + ")";
+        }).join(", ") + ".";
+      }
+      (dados.liberados || []).forEach(function (liberado) {
+        detalhe += " Upsell em espera liberado: " + (SITUACOES[liberado.situacao] || ["", liberado.situacao])[1].toLowerCase() + ".";
+      });
+    } else {
+      selo = '<span class="etiqueta erro">Recusada · HTTP ' + escapar(resposta.codigo) + "</span>";
+      detalhe = dados.erro || "";
+    }
+    $("resposta").innerHTML =
+      '<div class="resposta-titulo"><strong>' + escapar(titulo) + "</strong>" + selo + "</div>" +
+      (detalhe ? '<p class="resposta-detalhe">' + escapar(detalhe) + "</p>" : "") +
+      '<div class="legenda-pre">Notificação enviada</div><pre>' + escapar(JSON.stringify(notificacao, null, 2)) + "</pre>" +
+      '<div class="legenda-pre">Resposta do servidor</div><pre>' + escapar(JSON.stringify(dados, null, 2)) + "</pre>";
+  }
+
+  function desenharVendas(vendas) {
+    if (!vendas.length) {
+      $("tabela-vendas").innerHTML = '<div class="vazio">Nenhuma venda ainda. Clique em uma das compras à esquerda.</div>';
+      return;
+    }
+    var linhas = vendas.slice().reverse().map(function (venda) {
+      var origem = venda.clique
+        ? escapar(NOMES[venda.clique.plataforma] || venda.clique.plataforma) +
+          '<div class="fraco">' + escapar(venda.clique.campanha || venda.clique.id_clique) + "</div>"
+        : '<span class="fraco">Sem clique</span>';
+      var complemento = venda.id_venda_original
+        ? '<div class="fraco">upsell de ' + escapar(venda.id_venda_original) + "</div>" : "";
+      return "<tr>" +
+        '<td><span class="mono">' + escapar(venda.id_venda) + "</span>" + complemento + "</td>" +
+        "<td>" + escapar(venda.produto || "—") + "</td>" +
+        '<td class="num">' + escapar(dinheiro(venda.valor, venda.moeda)) + "</td>" +
+        "<td>" + etiqueta(STATUS_VENDA, venda.status) + "</td>" +
+        "<td>" + origem + "</td>" +
+        "<td>" + hashCurto(venda.email_hash) + "</td>" +
+        "</tr>";
+    }).join("");
+    $("tabela-vendas").innerHTML =
+      "<table><thead><tr><th>Venda</th><th>Produto</th><th class=\"num\">Valor</th><th>Situação</th><th>Origem</th><th>E-mail (hash)</th></tr></thead><tbody>" +
+      linhas + "</tbody></table>";
+  }
+
+  function desenharEntregas(entregas) {
+    if (!entregas.length) {
+      $("tabela-entregas").innerHTML = '<div class="vazio">Nenhuma entrega ainda.</div>';
+      return;
+    }
+    var linhas = entregas.slice().reverse().map(function (entrega) {
+      return "<tr>" +
+        '<td><span class="mono">' + escapar(entrega.id_evento) + "</span></td>" +
+        "<td>" + escapar(entrega.destino) + "</td>" +
+        "<td>" + etiqueta(STATUS_ENTREGA, entrega.status) +
+          (entrega.ultimo_erro ? '<div class="fraco">' + escapar(entrega.ultimo_erro) + "</div>" : "") + "</td>" +
+        '<td class="num">' + escapar(entrega.tentativas) + "</td>" +
+        '<td class="num">' + escapar(entrega.ultimo_codigo == null ? "—" : entrega.ultimo_codigo) + "</td>" +
+        "</tr>";
+    }).join("");
+    $("tabela-entregas").innerHTML =
+      "<table><thead><tr><th>Evento</th><th>Destino</th><th>Situação</th><th class=\"num\">Tentativas</th><th class=\"num\">Resposta</th></tr></thead><tbody>" +
+      linhas + "</tbody></table>";
+  }
+
+  function plataformaDaUrl(url) {
+    if (url.indexOf("facebook") >= 0) return "Meta";
+    if (url.indexOf("tiktok") >= 0) return "TikTok";
+    if (url.indexOf("google") >= 0) return "Google";
+    return "Plataforma";
+  }
+
+  var requisicoesDesenhadas = -1;
+
+  function desenharRequisicoes(requisicoes) {
+    if (requisicoes.length === requisicoesDesenhadas) return; // não fecha o que o usuário abriu
+    requisicoesDesenhadas = requisicoes.length;
+    if (!requisicoes.length) {
+      $("lista-requisicoes").innerHTML = '<div class="vazio">Nada foi enviado ainda.</div>';
+      return;
+    }
+    $("lista-requisicoes").innerHTML = requisicoes.slice().reverse().slice(0, 8).map(function (req, indice) {
+      var ok = req.codigo_de_resposta >= 200 && req.codigo_de_resposta < 300;
+      return '<details class="requisicao"' + (indice === 0 ? " open" : "") + ">" +
+        "<summary><strong>" + escapar(plataformaDaUrl(req.url)) + "</strong>" +
+        '<span class="etiqueta ' + (ok ? "ok" : "erro") + '">HTTP ' + escapar(req.codigo_de_resposta) + "</span>" +
+        '<span class="url mono">POST ' + escapar(req.url) + "</span></summary>" +
+        "<pre>" + escapar(JSON.stringify({ cabecalhos: req.cabecalhos, corpo: req.corpo }, null, 2)) + "</pre>" +
+        "</details>";
+    }).join("");
+  }
+
+  function desenharIndicadores(vendas, entregas) {
+    var aprovadas = vendas.filter(function (v) { return v.status === "aprovada"; });
+    var porMoeda = {};
+    aprovadas.forEach(function (v) { porMoeda[v.moeda] = (porMoeda[v.moeda] || 0) + Number(v.valor); });
+    var moedas = Object.keys(porMoeda);
+    var enviadas = entregas.filter(function (e) { return e.status === "enviada"; }).length;
+    var falhas = entregas.filter(function (e) { return e.status === "falhou"; }).length;
+    var perdas = vendas.filter(function (v) { return v.status === "reembolsada" || v.status === "chargeback"; }).length;
+
+    $("ind-aprovadas").textContent = aprovadas.length;
+    $("ind-aprovadas-detalhe").textContent = vendas.length + " registrada(s) no total";
+    $("ind-receita").textContent = moedas.length ? dinheiro(porMoeda[moedas[0]], moedas[0]) : "—";
+    $("ind-receita-detalhe").textContent = moedas.slice(1).map(function (m) { return dinheiro(porMoeda[m], m); }).join(" · ") ||
+      (perdas ? perdas + " reembolso(s) ou chargeback(s) fora da conta" : "");
+    $("ind-enviadas").textContent = enviadas;
+    $("ind-enviadas-detalhe").textContent = entregas.length + " entrega(s) no total";
+    $("ind-falhas").textContent = falhas;
+    $("ind-falhas-detalhe").textContent = falhas ? "Use \"Reenviar falhas\"" : "";
+  }
+
+  function desenharSimulacao(codigo) {
+    foraDoAr = codigo >= 400;
+    var botao = $("btn-plataformas");
+    botao.textContent = foraDoAr ? "Plataformas: fora do ar" : "Plataformas: no ar";
+    botao.classList.toggle("perigo-ativo", foraDoAr);
+    $("aviso-fora-do-ar").classList.toggle("visivel", foraDoAr);
+  }
+
+  function atualizar() {
+    return Promise.all([chamar("GET", "/vendas"), chamar("GET", "/entregas"), chamar("GET", "/simulacao")])
+      .then(function (r) {
+        var vendas = r[0].ok ? r[0].dados : [];
+        var entregas = r[1].ok ? r[1].dados : [];
+        desenharVendas(vendas);
+        desenharEntregas(entregas);
+        desenharIndicadores(vendas, entregas);
+        if (r[2].ok) {
+          desenharRequisicoes(r[2].dados.requisicoes);
+          desenharSimulacao(r[2].dados.codigo_de_resposta);
+        }
+        $("ponto-servidor").className = "ponto ok";
+        $("texto-servidor").textContent = "Servidor no ar";
+      })
+      .catch(function () {
+        $("ponto-servidor").className = "ponto erro";
+        $("texto-servidor").textContent = "Servidor fora do ar";
+      });
+  }
+
+  // ----- botões -----
+
+  document.querySelectorAll("[data-compra]").forEach(function (botao) {
+    botao.addEventListener("click", function () {
+      var plataforma = botao.getAttribute("data-compra");
+      var notificacao = compra(plataforma);
+      enviarNotificacao("Compra aprovada vinda de " + NOMES[plataforma], notificacao).then(function (resposta) {
+        if (resposta && resposta.ok) definirUltimaCompra(notificacao);
+      });
+    });
+  });
+
+  $("btn-repetir").addEventListener("click", function () {
+    enviarNotificacao("A mesma notificação, de novo", ultimaCompra);
+  });
+
+  $("btn-upsell").addEventListener("click", function () {
+    enviarNotificacao("Upsell da venda " + ultimaCompra.id_transacao, upsellDe(ultimaCompra.id_transacao));
+  });
+
+  $("btn-reembolso").addEventListener("click", function () {
+    enviarNotificacao("Reembolso da venda " + ultimaCompra.id_transacao,
+      { id_transacao: novoId("R"), tipo: "reembolso", id_transacao_original: ultimaCompra.id_transacao });
+  });
+
+  $("btn-chargeback").addEventListener("click", function () {
+    enviarNotificacao("Chargeback da venda " + ultimaCompra.id_transacao,
+      { id_transacao: novoId("C"), tipo: "chargeback", id_transacao_original: ultimaCompra.id_transacao });
+  });
+
+  $("btn-recusado").addEventListener("click", function () {
+    var notificacao = compra("meta");
+    notificacao.status = "recusado";
+    notificacao.cliente = { email: "joao@exemplo.com" };
+    enviarNotificacao("Pagamento recusado", notificacao);
+  });
+
+  $("btn-invalido").addEventListener("click", function () {
+    var notificacao = compra("tiktok");
+    notificacao.valor = "-10.00";
+    enviarNotificacao("Compra com valor negativo", notificacao);
+  });
+
+  $("btn-upsell-antes").addEventListener("click", function () {
+    compraEmEspera = compra("google");
+    enviarNotificacao("Upsell que chegou antes da compra", upsellDe(compraEmEspera.id_transacao)).then(function () {
+      $("btn-compra-depois").disabled = false;
+    });
+  });
+
+  $("btn-compra-depois").addEventListener("click", function () {
+    var notificacao = compraEmEspera;
+    enviarNotificacao("A compra original chegou", notificacao).then(function (resposta) {
+      if (resposta && resposta.ok) definirUltimaCompra(notificacao);
+      compraEmEspera = null;
+      $("btn-compra-depois").disabled = true;
+    });
+  });
+
+  $("formulario").addEventListener("submit", function (evento) {
+    evento.preventDefault();
+    var campos = new FormData(evento.target);
+    var valor = function (nome) { return String(campos.get(nome) || "").trim(); };
+    var notificacao = { id_transacao: valor("id_transacao") || novoId("T"), tipo: valor("tipo"), status: valor("status") };
+    if (valor("id_transacao_original")) notificacao.id_transacao_original = valor("id_transacao_original");
+    if (valor("valor")) notificacao.valor = valor("valor");
+    if (valor("moeda")) notificacao.moeda = valor("moeda");
+    if (valor("produto")) notificacao.produto = valor("produto");
+    var cliente = {};
+    if (valor("email")) cliente.email = valor("email");
+    if (valor("telefone")) cliente.telefone = valor("telefone");
+    if (Object.keys(cliente).length) notificacao.cliente = cliente;
+    if (valor("plataforma")) {
+      notificacao.clique = { plataforma: valor("plataforma"), id_clique: novoId("clique").toLowerCase() };
+      if (valor("campanha")) notificacao.clique.campanha = valor("campanha");
+    }
+    enviarNotificacao("Notificação personalizada", notificacao).then(function (resposta) {
+      if (resposta && resposta.ok && notificacao.tipo === "compra" && notificacao.status === "aprovado" &&
+          resposta.dados.situacao === "processada") {
+        definirUltimaCompra(notificacao);
+      }
+    });
+  });
+
+  $("btn-plataformas").addEventListener("click", function () {
+    chamar("POST", "/simulacao", { codigo_de_resposta: foraDoAr ? 200 : 500 }).then(atualizar);
+  });
+
+  $("btn-reenviar").addEventListener("click", function () {
+    chamar("POST", "/entregas/reenviar").then(atualizar);
+  });
+
+  $("btn-limpar").addEventListener("click", function () {
+    chamar("POST", "/simulacao/reiniciar").then(function () {
+      definirUltimaCompra(null);
+      compraEmEspera = null;
+      $("btn-compra-depois").disabled = true;
+      requisicoesDesenhadas = -1;
+      $("resposta").innerHTML = '<p class="resposta-vazia">Envie uma notificação para ver a resposta aqui.</p>';
+      return atualizar();
+    });
+  });
+
+  atualizar();
+  setInterval(atualizar, 4000);
+})();
+</script>
+</body>
+</html>

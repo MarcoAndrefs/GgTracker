@@ -238,4 +238,8 @@ docker compose up --build
 O código está em `gg_tracker/`, dividido nas camadas de domínio, aplicação e infraestrutura.
 As integrações com Meta, TikTok e Google são simuladas: nenhuma chamada sai para a internet.
 
+Com o servidor no ar, abra http://127.0.0.1:5050 para usar o painel de demonstração, que envia
+vendas de teste e mostra o que o backend faz com cada uma. O roteiro de apresentação está em
+[docs/PAINEL.md](docs/PAINEL.md).
+
 A explicação completa do backend está em [docs/BACKEND.md](docs/BACKEND.md).

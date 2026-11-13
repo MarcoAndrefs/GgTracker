@@ -15,7 +15,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 python demonstracao.py     # mostra o fluxo completo no terminal
-python -m pytest           # roda os 109 testes
+python -m pytest           # roda os 116 testes
 python -m gg_tracker       # sobe o servidor em http://127.0.0.1:5050
 ```
 
@@ -43,6 +43,9 @@ curl -X POST http://127.0.0.1:5050/webhook -d '{
 ```
 
 `GET /entregas` lista o que foi enviado e `GET /saude` confirma que o servidor está no ar.
+
+Abrindo http://127.0.0.1:5050 no navegador aparece o painel de demonstração, que faz tudo isso
+com botões. Veja [PAINEL.md](PAINEL.md).
 
 ## Organização em camadas
 
@@ -109,7 +112,7 @@ from gg_tracker.aplicacao.armazenamento import Armazenamento
 from gg_tracker.infraestrutura.configuracao import montar_processador
 
 class ArmazenamentoPostgres(Armazenamento):
-    ...  # implementa os 9 métodos abaixo
+    ...  # implementa os 10 métodos abaixo
 
 processador = montar_processador(armazenamento=ArmazenamentoPostgres(conexao))
 ```
@@ -118,6 +121,7 @@ processador = montar_processador(armazenamento=ArmazenamentoPostgres(conexao))
 | --- | --- |
 | `salvar_venda(venda)` | Insere ou atualiza a venda. É chamado de novo quando a situação muda. |
 | `buscar_venda(id_venda)` | Devolve a `Venda` ou `None`. |
+| `listar_vendas()` | Todas as vendas, na ordem em que foram registradas. |
 | `total_de_vendas()` | Quantidade de vendas guardadas. |
 | `notificacao_ja_processada(chave)` | `True` se a chave já foi tratada. É o controle de duplicidade. |
 | `marcar_notificacao_processada(chave)` | Registra a chave. |
@@ -165,11 +169,13 @@ que guarda só os campos e recria a venda a cada busca.
 | 8 | `EntregaEvento` | O controle de cada envio: tentativas, sucesso, falha e reenvio |
 | 9 | `ProcessadorWebhook` e `Notificacao` | A leitura da notificação e a coordenação: autenticar, evitar duplicidade, classificar, rotear e enviar |
 | 10 | Servidor Flask | As rotas `/webhook`, `/entregas` e `/saude`, a configuração e o script de demonstração |
-| 11 | Testes | 109 testes com pytest, com as integrações mockadas |
+| 11 | Testes | 116 testes com pytest, com as integrações mockadas |
 | 12 | Docker | `Dockerfile`, `docker-compose.yml` e `.dockerignore` |
 | 13 | Documentação | Este arquivo e a seção de execução no README |
 | 14 | `Venda.restaurar` | A venda passa a guardar só os hashes e pode ser recriada a partir dos dados salvos |
 | 15 | `Armazenamento` | O contrato de armazenamento, a versão em memória e o processador usando o contrato |
+| 16 | Rotas do painel | `GET /vendas`, `POST /entregas/reenviar` e as rotas `/simulacao` |
+| 17 | Painel de demonstração | A página servida em `/` e o seu guia em `docs/PAINEL.md` |
 
 ## O que os testes cobrem
 
