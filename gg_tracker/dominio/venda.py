@@ -211,6 +211,25 @@ class Venda:
     def __gerar_hash(texto):
         return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
+    def resumo(self):
+        """Dados da venda para exibição. O cliente só aparece em hash."""
+        clique = self.__clique
+        return {
+            "id_venda": self.__id_venda,
+            "valor": str(self.__valor),
+            "moeda": self.__moeda,
+            "produto": self.__produto,
+            "status": self.__status.value,
+            "email_hash": self.__email_hash,
+            "telefone_hash": self.__telefone_hash,
+            "id_venda_original": self.__id_venda_original,
+            "clique": {
+                "plataforma": clique.plataforma.value,
+                "id_clique": clique.id_clique,
+                "campanha": clique.campanha,
+            } if clique else None,
+        }
+
     def __repr__(self):
         # De propósito, sem e-mail nem telefone: o repr aparece em logs.
         return "Venda(id={!r}, valor={} {}, status={})".format(

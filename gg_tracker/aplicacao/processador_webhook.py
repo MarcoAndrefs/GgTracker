@@ -99,6 +99,11 @@ class ProcessadorWebhook:
         return tuple(self.__armazenamento.listar_entregas())
 
     @property
+    def vendas(self):
+        """Todas as vendas registradas (cópia)."""
+        return tuple(self.__armazenamento.listar_vendas())
+
+    @property
     def total_de_vendas(self):
         return self.__armazenamento.total_de_vendas()
 

@@ -175,6 +175,9 @@ class ArmazenamentoQueRestaura(ArmazenamentoEmMemoria):
             clique = CliqueRastreado(Plataforma(clique[0]), clique[1], clique[2])
         return Venda.restaurar(clique=clique, **linha)
 
+    def listar_vendas(self):
+        return [self.buscar_venda(id_venda) for id_venda in self.linhas]
+
     def total_de_vendas(self):
         return len(self.linhas)
 

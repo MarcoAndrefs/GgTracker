@@ -26,6 +26,10 @@ class Armazenamento(ABC):
         """Devolve a Venda com este id, ou None se não existir."""
 
     @abstractmethod
+    def listar_vendas(self):
+        """Devolve todas as vendas, na ordem em que foram registradas."""
+
+    @abstractmethod
     def total_de_vendas(self):
         """Quantas vendas estão guardadas."""
 
@@ -74,6 +78,9 @@ class ArmazenamentoEmMemoria(Armazenamento):
 
     def buscar_venda(self, id_venda):
         return self.__vendas.get(str(id_venda))
+
+    def listar_vendas(self):
+        return list(self.__vendas.values())
 
     def total_de_vendas(self):
         return len(self.__vendas)
