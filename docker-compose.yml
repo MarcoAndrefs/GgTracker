@@ -1,4 +1,4 @@
-# Sobe o backend com um único comando:  docker compose up --build
+# Sobe o backend e o banco com um único comando:  docker compose up --build
 services:
   backend:
     build: .
@@ -7,3 +7,30 @@ services:
     environment:
       # Segredo combinado com o gateway. Vazio = não confere a assinatura.
       GG_SEGREDO_WEBHOOK: ""
+      # Endereço do banco. O backend ainda não lê esta variável (ver README).
+      GG_BANCO_URL: "postgresql://gg_tracker:gg_tracker@banco:5432/gg_tracker"
+    depends_on:
+      banco:
+        condition: service_healthy
+
+  banco:
+    image: postgres:16
+    environment:
+      # Credenciais apenas para desenvolvimento local. Troque em produção.
+      POSTGRES_USER: gg_tracker
+      POSTGRES_PASSWORD: gg_tracker
+      POSTGRES_DB: gg_tracker
+    ports:
+      - "5432:5432"
+    volumes:
+      - dados_banco:/var/lib/postgresql/data
+      # O script roda sozinho na primeira vez que o banco é criado.
+      - ./banco/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gg_tracker -d gg_tracker"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  dados_banco:
